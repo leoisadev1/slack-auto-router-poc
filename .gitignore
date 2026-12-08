@@ -1,0 +1,5 @@
+node_modules/
+.env
+.env.local
+poc-report.html
+.DS_Store

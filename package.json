@@ -1,0 +1,15 @@
+{
+  "name": "slack-auto-router-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-project-picker Slack agent auto-router PoC (Devin-style UX, BYO Claude/Codex subscription or API key)",
+  "scripts": {
+    "chat": "bun run src/chat.ts",
+    "demo": "bun run src/demo.ts",
+    "demo:live": "bun run src/demo.ts --execute",
+    "bot": "bun run src/bot.ts",
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit"
+  }
+}
