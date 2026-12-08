@@ -9,6 +9,7 @@
     "demo": "bun run src/demo.ts",
     "demo:live": "bun run src/demo.ts --execute",
     "bot": "bun run src/bot.ts",
+    "mcp": "bun run src/slack-mcp.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"
   }

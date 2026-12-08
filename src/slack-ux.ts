@@ -125,6 +125,23 @@ export class SlackAiClient {
     }
   }
 
+  async addReaction(params: {
+    readonly channelId: ChannelId;
+    readonly timestamp: ThreadTs;
+    readonly emoji: string;
+  }): Promise<boolean> {
+    try {
+      const res = await this.api("reactions.add", {
+        channel: params.channelId,
+        timestamp: params.timestamp,
+        name: params.emoji,
+      });
+      return res.ok === true;
+    } catch {
+      return false;
+    }
+  }
+
   async postThreadReply(params: {
     readonly channelId: ChannelId;
     readonly threadTs: ThreadTs;

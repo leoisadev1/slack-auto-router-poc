@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { toRepoEntry } from "../src/catalog.ts";
 import { parseLlmRoutingJson } from "../src/llm.ts";
 import { routeSlackMessage, ThreadRepoStore } from "../src/router.ts";
+import { SLACK_MCP_TOOLS } from "../src/slack-mcp.ts";
 import {
   parseChannelId,
   parseThreadTs,
@@ -211,5 +212,14 @@ describe("Slack zero-project-picker auto-router", () => {
     if (good?.kind === "resolved") {
       expect(good.repos).toEqual(["opencoredev/islandcn"]);
     }
+  });
+
+  test("Slack thread MCP exposes agent-controlled reply tools", () => {
+    const names = SLACK_MCP_TOOLS.map((t) => t.name);
+    expect(names).toContain("slack_send");
+    expect(names).toContain("slack_ask_choice");
+    expect(names).toContain("slack_react");
+    expect(names).toContain("slack_set_title");
+    expect(names).toContain("slack_set_status");
   });
 });

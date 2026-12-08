@@ -1,6 +1,7 @@
 import { OrgRepoCatalog } from "./catalog.ts";
-import { executeDecision, formatAckMessage } from "./executor.ts";
+import { executeDecision, formatAckMessage, inspectReposFacts } from "./executor.ts";
 import { detectProviderFromEnv } from "./llm.ts";
+import { runAgentWithSlackMcp } from "./mcp-runner.ts";
 import { routeSlackMessage, ThreadRepoStore } from "./router.ts";
 import { SlackAiClient } from "./slack-ux.ts";
 import {
@@ -105,11 +106,13 @@ async function main(): Promise<void> {
 
     const receivedAt = Date.now();
     const channelId = typeof event.channel === "string" ? parseChannelId(event.channel) : null;
-    const rawTs = typeof event.thread_ts === "string" ? event.thread_ts : typeof event.ts === "string" ? event.ts : "";
-    const threadTs = parseThreadTs(rawTs);
+    const rawThreadTs = typeof event.thread_ts === "string" ? event.thread_ts : typeof event.ts === "string" ? event.ts : "";
+    const rawMsgTs = typeof event.ts === "string" ? event.ts : rawThreadTs;
+    const threadTs = parseThreadTs(rawThreadTs);
+    const messageTs = parseThreadTs(rawMsgTs) ?? threadTs;
     const text = typeof event.text === "string" ? event.text : "";
     const userId = typeof event.user === "string" ? event.user : "unknown";
-    if (!channelId || !threadTs || !text.trim()) {
+    if (!channelId || !threadTs || !messageTs || !text.trim()) {
       return;
     }
 
@@ -117,7 +120,7 @@ async function main(): Promise<void> {
       `[slack-auto-router] event=${String(eventType)} channel=${channelId} thread=${threadTs} text=${JSON.stringify(text.slice(0, 80))}\n`,
     );
 
-    await slack.setThreadStatus({ channelId, threadTs, status: "Finding the right repo..." });
+    await slack.setThreadStatus({ channelId, threadTs, status: "Working..." });
 
     const [meta, threadHistory, currentRepos] = await Promise.all([
       slack.getChannelMeta(channelId),
@@ -144,12 +147,44 @@ async function main(): Promise<void> {
     });
     const routedMs = Date.now() - receivedAt;
 
+    if (decision.kind === "ambiguous") {
+      pendingPrompts.set(threadTs, ctx);
+    }
+
+    const useMcpMode = (process.env.SLACK_REPLY_MODE ?? "mcp").toLowerCase() !== "legacy";
+    if (useMcpMode && botToken) {
+      let repoFacts: string | undefined;
+      if (decision.kind === "resolved") {
+        await slack.setThreadStatus({
+          channelId,
+          threadTs,
+          status: `Checking ${decision.repos.join(", ")}...`,
+        });
+        repoFacts = await inspectReposFacts(decision.repos);
+      }
+
+      const { durationMs } = await runAgentWithSlackMcp({
+        provider,
+        botToken,
+        slack,
+        ctx,
+        messageTs,
+        decision,
+        repos: currentRepos,
+        ...(repoFacts ? { repoFacts } : {}),
+      });
+      await slack.setThreadStatus({ channelId, threadTs, status: "" });
+      process.stdout.write(
+        `[slack-auto-router] mcp_done decision=${decision.kind} tier=${decision.tier} routed=${routedMs}ms agent=${durationMs}ms total=${Date.now() - receivedAt}ms\n`,
+      );
+      return;
+    }
+
     if (threadHistory.length === 0) {
       await slack.setThreadTitle({ channelId, threadTs, title: decision.threadTitle });
     }
 
     if (decision.kind === "ambiguous") {
-      pendingPrompts.set(threadTs, ctx);
       const outcome = await executeDecision({ ctx, decision, provider });
       if (outcome.kind === "needs-disambiguation") {
         await slack.setThreadStatus({ channelId, threadTs, status: "" });
@@ -166,7 +201,6 @@ async function main(): Promise<void> {
       return;
     }
 
-    // Devin-style fast ack in thread BEFORE doing the heavy work
     await slack.postThreadReply({
       channelId,
       threadTs,

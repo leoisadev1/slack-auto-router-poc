@@ -16,11 +16,22 @@ declare namespace Bun {
 declare const process: {
   readonly env: Record<string, string | undefined>;
   readonly argv: readonly string[];
+  readonly execPath: string;
   readonly stdin: unknown;
   readonly stdout: { write(chunk: string): boolean };
   readonly stderr: { write(chunk: string): boolean };
   exit(code?: number): never;
 };
+
+declare module "node:readline" {
+  export function createInterface(options: {
+    input: unknown;
+    crlfDelay?: number;
+  }): {
+    on(event: "line", cb: (line: string) => void): void;
+    close(): void;
+  };
+}
 
 declare module "node:readline/promises" {
   export function createInterface(options: {
@@ -32,14 +43,16 @@ declare module "node:readline/promises" {
   };
 }
 
-declare interface ImportMeta {
-  readonly main: boolean;
-}
-
 declare module "node:fs/promises" {
   export function mkdtemp(prefix: string): Promise<string>;
   export function readFile(path: string, encoding: "utf8"): Promise<string>;
+  export function writeFile(path: string, data: string, encoding?: "utf8"): Promise<void>;
   export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
+}
+
+declare interface ImportMeta {
+  readonly main: boolean;
+  readonly dir: string;
 }
 
 declare module "node:os" {

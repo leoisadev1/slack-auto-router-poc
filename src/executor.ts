@@ -130,6 +130,24 @@ async function inspectRepoEphemeral(fullName: RepoFullName): Promise<RepoInspect
   }
 }
 
+export async function inspectReposFacts(repos: readonly RepoFullName[]): Promise<string> {
+  const inspections = await Promise.all(repos.map((repo) => inspectRepoEphemeral(repo)));
+  return inspections
+    .map((info) =>
+      [
+        `Repo: ${info.fullName}`,
+        `Default branch: ${info.defaultBranch}`,
+        `Latest commit: ${info.latestCommit}`,
+        `Remote branches: ${info.branches.join(", ") || "(none)"}`,
+        `Package summary:\n${info.packageJsonSummary}`,
+        info.readmeHead ? `README snippet:\n${info.readmeHead}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .join("\n\n---\n\n");
+}
+
 export function formatAckMessage(decision: RoutingDecision, sessionUrl?: string): string {
   const link = sessionUrl ? ` <${sessionUrl}|[↗︎]>` : "";
   switch (decision.kind) {

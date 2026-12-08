@@ -10,14 +10,25 @@ We sent the **exact same read-only prompt** to both `@Devin` DM and `@hoplite` D
 
 | Dimension | Devin Slack DM | Hoplite Slack DM | This PoC (Live in Slack) |
 |---|---|---|---|
-| **Time to first ack** | **8s** (in thread) | **28s** silence, then flat DM | **5.7s** LLM route / **0.3s** Tier-0 ping |
-| **Total to verified answer** | **<45s** | Blocked (never found repo) | **14.0s** end-to-end (live clone + LLM) |
-| **Slack threading** | Threaded + auto-titled | Flat top-level DM (no thread, no title) | Native AI Agent threads + `setTitle` + `setStatus` |
+| **Time to first reply** | **8s** (ack in thread) | **28s** (flat DM) | **12s** (single clean reply via Slack MCP) |
+| **Total to verified answer** | **<45s** | Blocked (never found repo) | **12s** end-to-end (live clone + LLM) |
+| **Slack threading** | Threaded + auto-titled | Flat top-level DM (no thread) | Native Slack AI Agent threads + auto-title |
 | **Org repo visibility** | All org repos | 6 manual projects (4 unconnected) | **100 live GitHub org repos** (auto-discovered) |
-| **Result** | Cloned read-only, returned `d9ed4d2`, branch `f19fc3c`, stack | *"has to be added as a project in Hoplite before I can read it"* | Resolved `islandcn` via Tier-2 LLM, cloned & answered in 14s |
+| **Agent controls what to send?** | Yes | Auto-dumps output | **Yes — custom Slack MCP (`src/slack-mcp.ts`)** |
 | **Ambiguous prompt UX** | Asks in thread | Forces project or guesses wrong | **1-click Slack Block Kit buttons** (verified live) |
-| **Greetings / general asks** | Answers directly (no repo forced) | Previously bound `"yo"` to `amend.sh` | `kind: "none"` (Home mode, 0.3s ack) |
 | **BYO Claude subscription / key** | No (Devin ACUs / ChatGPT only) | Supported | `ANTHROPIC_API_KEY`, `claude -p`, or `codex exec` |
+
+## Agent-Controlled Replies via Custom Slack MCP (`src/slack-mcp.ts`)
+
+Instead of blindly piping every agent stdout line to Slack, the bot suppresses stdout and attaches a thread-scoped stdio MCP server (`src/slack-mcp.ts`) with 5 tools:
+
+- `slack_send({ text })` — send a message to the thread only when the user actually needs one (no noisy `"On it..."` + `"Ready"` double posts).
+- `slack_ask_choice({ question, options })` — render 1-click Slack Block Kit buttons when genuinely ambiguous.
+- `slack_react({ emoji })` — react (e.g. `:thumbsup:`) instead of spamming text.
+- `slack_set_title({ title })` — name a new Slack thread.
+- `slack_set_status({ status })` — update Slack's subtle working indicator without posting a message.
+
+Because the MCP server is locked by env vars to a single `(SLACK_CHANNEL_ID, SLACK_THREAD_TS)`, the agent cannot post to other channels. Works out of the box with Claude Code (`--mcp-config`), Codex CLI, and Anthropic API tool-use.
 
 ## The 3-Tier Zero-Project-Picker Architecture
 
