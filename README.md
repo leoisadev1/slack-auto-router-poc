@@ -8,13 +8,15 @@ We sent the **exact same read-only prompt** to both `@Devin` DM and `@hoplite` D
 
 > *"Quick read-only check: what's the latest commit and main stack in our dynamic island React component repo? Don't make any edits."*
 
-| Dimension | Devin Slack DM | Hoplite Slack DM | This PoC |
+| Dimension | Devin Slack DM | Hoplite Slack DM | This PoC (Live in Slack) |
 |---|---|---|---|
-| **Time to first ack** | **8s** (in-thread ack + session `[↗︎]` link) | **28s** silence, then flat DM | **<1s** (`assistant.threads.setStatus` + ack) |
-| **Slack threading** | Threaded + auto-titled (`Check Dynamic Island repo commit and stack`) | Flat top-level DM (no thread, no title) | Always threaded + `assistant.threads.setTitle` |
-| **Org repo visibility** | Found `opencoredev/islandcn` across all org repos | Only saw 6 manually-added projects (4 unconnected); failed | Auto-discovers all **60 live org repos** via GitHub |
-| **Result** | Cloned read-only, returned commit `d9ed4d2`, branch `f19fc3c`, full stack (<45s) | *"If it's in a different repo, it has to be added as a project in Hoplite before I can read it."* | Resolved `opencoredev/islandcn` (3ms), cloned + inspected in **1.3s** |
-| **Greetings / general asks** | Answers directly (no repo forced) | Previously bound `"yo"` to `opencoredev/amend.sh` | `kind: "none"` (Home / No-Repo mode) |
+| **Time to first ack** | **8s** (in thread) | **28s** silence, then flat DM | **5.7s** LLM route / **0.3s** Tier-0 ping |
+| **Total to verified answer** | **<45s** | Blocked (never found repo) | **14.0s** end-to-end (live clone + LLM) |
+| **Slack threading** | Threaded + auto-titled | Flat top-level DM (no thread, no title) | Native AI Agent threads + `setTitle` + `setStatus` |
+| **Org repo visibility** | All org repos | 6 manual projects (4 unconnected) | **100 live GitHub org repos** (auto-discovered) |
+| **Result** | Cloned read-only, returned `d9ed4d2`, branch `f19fc3c`, stack | *"has to be added as a project in Hoplite before I can read it"* | Resolved `islandcn` via Tier-2 LLM, cloned & answered in 14s |
+| **Ambiguous prompt UX** | Asks in thread | Forces project or guesses wrong | **1-click Slack Block Kit buttons** (verified live) |
+| **Greetings / general asks** | Answers directly (no repo forced) | Previously bound `"yo"` to `amend.sh` | `kind: "none"` (Home mode, 0.3s ack) |
 | **BYO Claude subscription / key** | No (Devin ACUs / ChatGPT only) | Supported | `ANTHROPIC_API_KEY`, `claude -p`, or `codex exec` |
 
 ## The 3-Tier Zero-Project-Picker Architecture

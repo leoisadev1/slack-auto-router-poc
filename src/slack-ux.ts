@@ -63,7 +63,33 @@ export class SlackAiClient {
     if (typeof parsed !== "object" || parsed === null) {
       throw new Error(`Slack API ${method} returned non-object`);
     }
-    return Object.fromEntries(Object.entries(parsed));
+    const obj = Object.fromEntries(Object.entries(parsed));
+    if (obj.ok === false) {
+      process.stderr.write(`[slack-api] ${method} error=${String(obj.error ?? "unknown")}\n`);
+    }
+    return obj;
+  }
+
+  private async apiGet(
+    method: string,
+    params: Record<string, string>,
+  ): Promise<Record<string, unknown>> {
+    const qs = new URLSearchParams(params).toString();
+    const res = await fetch(`https://slack.com/api/${method}?${qs}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${this.botToken}`,
+      },
+    });
+    const parsed: unknown = await res.json();
+    if (typeof parsed !== "object" || parsed === null) {
+      throw new Error(`Slack API ${method} returned non-object`);
+    }
+    const obj = Object.fromEntries(Object.entries(parsed));
+    if (obj.ok === false) {
+      process.stderr.write(`[slack-api] ${method} error=${String(obj.error ?? "unknown")}\n`);
+    }
+    return obj;
   }
 
   async setThreadTitle(params: {
@@ -118,7 +144,7 @@ export class SlackAiClient {
     channelId: ChannelId,
   ): Promise<{ readonly name: string; readonly topic: string; readonly isIm: boolean }> {
     try {
-      const res = await this.api("conversations.info", { channel: channelId });
+      const res = await this.apiGet("conversations.info", { channel: channelId });
       const ch = res.channel;
       if (typeof ch === "object" && ch !== null) {
         const rec = Object.fromEntries(Object.entries(ch));
@@ -141,10 +167,10 @@ export class SlackAiClient {
 
   async getThreadHistory(channelId: ChannelId, threadTs: ThreadTs): Promise<readonly string[]> {
     try {
-      const res = await this.api("conversations.replies", {
+      const res = await this.apiGet("conversations.replies", {
         channel: channelId,
         ts: threadTs,
-        limit: 12,
+        limit: "12",
       });
       if (!Array.isArray(res.messages)) {
         return [];

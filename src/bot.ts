@@ -103,6 +103,7 @@ async function main(): Promise<void> {
       return;
     }
 
+    const receivedAt = Date.now();
     const channelId = typeof event.channel === "string" ? parseChannelId(event.channel) : null;
     const rawTs = typeof event.thread_ts === "string" ? event.thread_ts : typeof event.ts === "string" ? event.ts : "";
     const threadTs = parseThreadTs(rawTs);
@@ -111,6 +112,10 @@ async function main(): Promise<void> {
     if (!channelId || !threadTs || !text.trim()) {
       return;
     }
+
+    process.stdout.write(
+      `[slack-auto-router] event=${String(eventType)} channel=${channelId} thread=${threadTs} text=${JSON.stringify(text.slice(0, 80))}\n`,
+    );
 
     await slack.setThreadStatus({ channelId, threadTs, status: "Finding the right repo..." });
 
@@ -137,8 +142,11 @@ async function main(): Promise<void> {
       provider,
       threadStore,
     });
+    const routedMs = Date.now() - receivedAt;
 
-    await slack.setThreadTitle({ channelId, threadTs, title: decision.threadTitle });
+    if (threadHistory.length === 0) {
+      await slack.setThreadTitle({ channelId, threadTs, title: decision.threadTitle });
+    }
 
     if (decision.kind === "ambiguous") {
       pendingPrompts.set(threadTs, ctx);
@@ -151,6 +159,9 @@ async function main(): Promise<void> {
           text: decision.question,
           blocks: outcome.blocks,
         });
+        process.stdout.write(
+          `[slack-auto-router] ambiguous buttons posted in ${Date.now() - receivedAt}ms (routed=${routedMs}ms)\n`,
+        );
       }
       return;
     }
@@ -161,6 +172,10 @@ async function main(): Promise<void> {
       threadTs,
       text: formatAckMessage(decision),
     });
+    const ackMs = Date.now() - receivedAt;
+    process.stdout.write(
+      `[slack-auto-router] decision=${decision.kind} tier=${decision.tier} routed=${routedMs}ms ack_posted=${ackMs}ms\n`,
+    );
 
     const outcome = await executeDecision({
       ctx,
@@ -176,6 +191,9 @@ async function main(): Promise<void> {
         threadTs,
         text: outcome.answerText,
       });
+      process.stdout.write(
+        `[slack-auto-router] reply_posted total=${Date.now() - receivedAt}ms (exec=${outcome.durationMs}ms)\n`,
+      );
     }
   }
 

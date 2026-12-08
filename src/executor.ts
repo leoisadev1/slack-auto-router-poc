@@ -140,7 +140,8 @@ export function formatAckMessage(decision: RoutingDecision, sessionUrl?: string)
       const repoLinks = decision.repos
         .map((r) => `<https://github.com/${r}|${r}>`)
         .join(", ");
-      return `Checking ${repoLinks} (${mode}) — ${decision.reason}.${link}`;
+      const cleanReason = decision.reason.replace(/\.+$/, "");
+      return `Checking ${repoLinks} (${mode}) — ${cleanReason}.${link}`;
     }
     case "ambiguous":
       return decision.question;
