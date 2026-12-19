@@ -197,6 +197,27 @@ describe("Slack zero-project-picker auto-router", () => {
     }
   });
 
+  test("a new GitHub URL replaces historical URLs and stays selected on follow-up", async () => {
+    const threadStore = new ThreadRepoStore();
+    const history: string[] = [];
+    for (const [text, expected] of [
+      ["Check <https://github.com/opencoredev/email-sdk>", ["opencoredev/email-sdk"]],
+      ["Switch to <https://github.com/opencoredev/sms-sdk> only", ["opencoredev/sms-sdk"]],
+      ["Now check CI", ["opencoredev/sms-sdk"]],
+      ["Compare https://github.com/opencoredev/islandcn and https://github.com/opencoredev/sms-sdk",
+        ["opencoredev/islandcn", "opencoredev/sms-sdk"]],
+    ] as const) {
+      const ctx = makeCtx({ text, threadHistory: [...history] });
+      const decision = await routeSlackMessage({
+        ctx, repos: FIXTURE_REPOS, provider: { kind: "heuristic-only" }, threadStore,
+      });
+      expect(decision.kind).toBe("resolved");
+      if (decision.kind === "resolved") expect(decision.repos).toEqual(expected);
+      expect(threadStore.get(ctx.threadTs)).toEqual(expected);
+      history.push(text);
+    }
+  });
+
   test("LLM boundary parser rejects hallucinated repos outside org catalog", () => {
     const bad = parseLlmRoutingJson(
       '{"kind":"resolved","repos":["opencoredev/does-not-exist"],"confidence":0.99,"readOnly":true,"threadTitle":"Bad","reason":"Hallucinated"}',
