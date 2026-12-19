@@ -374,6 +374,9 @@ export async function routeSlackMessage(params: {
     formatCatalogSummary(params.repos),
   ].join("\n");
 
+  const { threadStore, ctx } = params;
+  const binding = threadStore.get(ctx.threadTs);
+  let parsed: RoutingDecision | null = null;
   try {
     const llmRaw = await callLlmText(params.provider, {
       system: ROUTER_SYSTEM_PROMPT,
@@ -381,24 +384,15 @@ export async function routeSlackMessage(params: {
       maxTokens: 300,
       role: "router",
     });
-    const parsed = parseLlmRoutingJson(llmRaw, params.repos);
-    if (parsed) {
-      if (parsed.kind === "resolved") {
-        params.threadStore.set(params.ctx.threadTs, parsed.repos);
-      }
-      return parsed;
-    }
+    parsed = parseLlmRoutingJson(llmRaw, params.repos);
   } catch {
-    // Fall back cleanly to Tier 1 heuristic if LLM call fails or times out
+    // Fall back to the ranked candidates when the provider fails.
   }
 
-  const fallback = decideHeuristically({
-    ctx: params.ctx,
-    repos: params.repos,
-    ranked,
-  });
-  if (fallback.kind === "resolved") {
-    params.threadStore.set(params.ctx.threadTs, fallback.repos);
+  const decision = parsed ?? decideHeuristically({ ctx, repos: params.repos, ranked });
+  // A newer message may have switched repositories during the model call.
+  if (decision.kind === "resolved" && threadStore.get(ctx.threadTs) === binding) {
+    threadStore.set(ctx.threadTs, decision.repos);
   }
-  return fallback;
+  return decision;
 }
