@@ -118,10 +118,12 @@ function tryTier0Deterministic(params: {
   }
 
   // 2. Explicit GitHub URL pointing to org repo(s)
-  const urlRepos = extractGitHubReposFromText(
-    [ctx.text, ctx.channelTopic, ...ctx.threadHistory].join(" "),
-    repos,
-  );
+  const prior = threadStore.get(ctx.threadTs);
+  const explicit = extractGitHubReposFromText(ctx.text, repos);
+  // Older links can establish context only before the thread has a binding.
+  const urlRepos = explicit.length || prior?.length
+    ? explicit
+    : extractGitHubReposFromText([ctx.channelTopic, ...ctx.threadHistory].join(" "), repos);
   if (isNonEmpty(urlRepos)) {
     threadStore.set(ctx.threadTs, urlRepos);
     return {
@@ -136,7 +138,6 @@ function tryTier0Deterministic(params: {
   }
 
   // 3. Thread continuity: if this Slack thread already bound to repo(s) and user didn't mention a different one
-  const prior = threadStore.get(ctx.threadTs);
   if (prior && isNonEmpty(prior)) {
     const rankedNow = rankRepos({
       repos,
@@ -373,6 +374,9 @@ export async function routeSlackMessage(params: {
     formatCatalogSummary(params.repos),
   ].join("\n");
 
+  const { threadStore, ctx } = params;
+  const binding = threadStore.get(ctx.threadTs);
+  let parsed: RoutingDecision | null = null;
   try {
     const llmRaw = await callLlmText(params.provider, {
       system: ROUTER_SYSTEM_PROMPT,
@@ -380,24 +384,15 @@ export async function routeSlackMessage(params: {
       maxTokens: 300,
       role: "router",
     });
-    const parsed = parseLlmRoutingJson(llmRaw, params.repos);
-    if (parsed) {
-      if (parsed.kind === "resolved") {
-        params.threadStore.set(params.ctx.threadTs, parsed.repos);
-      }
-      return parsed;
-    }
+    parsed = parseLlmRoutingJson(llmRaw, params.repos);
   } catch {
-    // Fall back cleanly to Tier 1 heuristic if LLM call fails or times out
+    // Fall back to the ranked candidates when the provider fails.
   }
 
-  const fallback = decideHeuristically({
-    ctx: params.ctx,
-    repos: params.repos,
-    ranked,
-  });
-  if (fallback.kind === "resolved") {
-    params.threadStore.set(params.ctx.threadTs, fallback.repos);
+  const decision = parsed ?? decideHeuristically({ ctx, repos: params.repos, ranked });
+  // A newer message may have switched repositories during the model call.
+  if (decision.kind === "resolved" && threadStore.get(ctx.threadTs) === binding) {
+    threadStore.set(ctx.threadTs, decision.repos);
   }
-  return fallback;
+  return decision;
 }

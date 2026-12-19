@@ -197,6 +197,61 @@ describe("Slack zero-project-picker auto-router", () => {
     }
   });
 
+  test("a new GitHub URL replaces historical URLs and stays selected on follow-up", async () => {
+    const threadStore = new ThreadRepoStore();
+    const history: string[] = [];
+    for (const [text, expected] of [
+      ["Check <https://github.com/opencoredev/email-sdk>", ["opencoredev/email-sdk"]],
+      ["Switch to <https://github.com/opencoredev/sms-sdk> only", ["opencoredev/sms-sdk"]],
+      ["Now check CI", ["opencoredev/sms-sdk"]],
+      ["Compare https://github.com/opencoredev/islandcn and https://github.com/opencoredev/sms-sdk",
+        ["opencoredev/islandcn", "opencoredev/sms-sdk"]],
+    ] as const) {
+      const ctx = makeCtx({ text, threadHistory: [...history] });
+      const decision = await routeSlackMessage({
+        ctx, repos: FIXTURE_REPOS, provider: { kind: "heuristic-only" }, threadStore,
+      });
+      expect(decision.kind).toBe("resolved");
+      if (decision.kind === "resolved") expect(decision.repos).toEqual(expected);
+      expect(threadStore.get(ctx.threadTs)).toEqual(expected);
+      history.push(text);
+    }
+  });
+
+  for (const outcome of ["success", "fallback"]) {
+    test(`a late LLM ${outcome} cannot replace a newer explicit switch`, async () => {
+      const threadStore = new ThreadRepoStore();
+      const route = (text: string) => routeSlackMessage({
+        ctx: makeCtx({ text }),
+        repos: FIXTURE_REPOS,
+        provider: { kind: "anthropic-api", apiKey: "", routerModel: "test", workerModel: "test" },
+        threadStore,
+      });
+      const text = JSON.stringify({
+        kind: "resolved", repos: ["opencoredev/email-sdk"], confidence: 0.98,
+        readOnly: true, threadTitle: "Inspect email", reason: "Matched email-sdk",
+      });
+      const response = outcome === "success"
+        ? Response.json({ content: [{ type: "text", text }] })
+        : new Response(null, { status: 503 });
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async () => response;
+      try {
+        const pending = route("Check email-sdk");
+        const switched = route("Switch to https://github.com/opencoredev/sms-sdk");
+        const selection = await switched;
+        expect(selection.kind === "resolved" && selection.repos).toEqual(["opencoredev/sms-sdk"]);
+        const older = await pending;
+        expect(older.kind === "resolved" && older.repos).toEqual(["opencoredev/email-sdk"]);
+        expect(older.tier).toBe(outcome === "success" ? "tier2-llm" : "tier1-heuristic");
+        const followup = await route("Now check CI");
+        expect(followup.kind === "resolved" && followup.repos).toEqual(["opencoredev/sms-sdk"]);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  }
+
   test("LLM boundary parser rejects hallucinated repos outside org catalog", () => {
     const bad = parseLlmRoutingJson(
       '{"kind":"resolved","repos":["opencoredev/does-not-exist"],"confidence":0.99,"readOnly":true,"threadTitle":"Bad","reason":"Hallucinated"}',
