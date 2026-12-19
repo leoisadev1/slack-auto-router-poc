@@ -118,10 +118,12 @@ function tryTier0Deterministic(params: {
   }
 
   // 2. Explicit GitHub URL pointing to org repo(s)
-  const urlRepos = extractGitHubReposFromText(
-    [ctx.text, ctx.channelTopic, ...ctx.threadHistory].join(" "),
-    repos,
-  );
+  const prior = threadStore.get(ctx.threadTs);
+  const explicit = extractGitHubReposFromText(ctx.text, repos);
+  // Older links can establish context only before the thread has a binding.
+  const urlRepos = explicit.length || prior?.length
+    ? explicit
+    : extractGitHubReposFromText([ctx.channelTopic, ...ctx.threadHistory].join(" "), repos);
   if (isNonEmpty(urlRepos)) {
     threadStore.set(ctx.threadTs, urlRepos);
     return {
@@ -136,7 +138,6 @@ function tryTier0Deterministic(params: {
   }
 
   // 3. Thread continuity: if this Slack thread already bound to repo(s) and user didn't mention a different one
-  const prior = threadStore.get(ctx.threadTs);
   if (prior && isNonEmpty(prior)) {
     const rankedNow = rankRepos({
       repos,
